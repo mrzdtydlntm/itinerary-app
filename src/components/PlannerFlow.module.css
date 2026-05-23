@@ -1,0 +1,39 @@
+.flowContainer {
+  padding: 2rem;
+  width: 100%;
+}
+
+.progressContainer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 2rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--surface-border);
+}
+
+.stepIndicator {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted);
+  opacity: 0.5;
+  transition: all 0.3s ease;
+}
+
+.stepIndicator.active {
+  color: var(--primary);
+  opacity: 1;
+}
+
+.progressLine {
+  flex: 1;
+  height: 2px;
+  background: var(--surface-border);
+  margin: 0 1rem;
+  border-radius: 2px;
+}
+
+.stepContent {
+  min-height: 300px;
+  animation: fadeIn 0.4s ease forwards;
+}

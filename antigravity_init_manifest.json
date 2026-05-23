@@ -1,0 +1,226 @@
+{
+  "$schema": "https://antigravity.ai/schemas/agent-blueprint-v2.json",
+  "blueprint_id": "geo_itinerary_agent_blueprint",
+  "version": "1.0.0",
+  "name": "Geospatial AI Itinerary Planner",
+  "description": "An autonomous agent blueprint that captures geographic coordinates, extracts hyper-local real-world POIs and restaurants via OpenStreetMap APIs, and applies structural LLM logic to synthesize a curated, non-hallucinated travel itinerary.",
+  "category": "Travel & Geospatial Services",
+  "runtime": "python-3.11-async",
+  "agent_state_schema": {
+    "type": "object",
+    "required": [
+      "place",
+      "time",
+      "budget"
+    ],
+    "properties": {
+      "place": {
+        "type": "string",
+        "description": "The neighborhood or city for the food itinerary."
+      },
+      "time": {
+        "type": "string",
+        "description": "The meal time or duration for the itinerary."
+      },
+      "budget": {
+        "type": "string",
+        "description": "The user's budget per person."
+      },
+      "preferences": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Dietary restrictions and specific cravings extracted from the chatbot."
+      },
+      "raw_pois": {
+        "type": "array",
+        "description": "Ground-truth Points of Interest extracted by the GeoSpatialFetchSkill.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "lat": {
+              "type": "number"
+            },
+            "lon": {
+              "type": "number"
+            },
+            "type": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "raw_restaurants": {
+        "type": "array",
+        "description": "Ground-truth sustenance and culinary locations extracted by the GeoSpatialFetchSkill.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "lat": {
+              "type": "number"
+            },
+            "lon": {
+              "type": "number"
+            },
+            "type": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "generated_itinerary": {
+        "type": "object",
+        "description": "The finalized JSON structure containing the curated AI itinerary.",
+        "properties": {
+          "uniqueness_summary": {
+            "type": "string"
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "time_of_day": {
+                  "type": "string",
+                  "enum": [
+                    "Morning",
+                    "Lunch",
+                    "Afternoon",
+                    "Dinner"
+                  ]
+                },
+                "place_name": {
+                  "type": "string"
+                },
+                "activity": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "time_of_day",
+                "place_name",
+                "activity"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "skills": [
+    {
+      "id": "LocationIngressSkill",
+      "class_path": "skills.location_ingress.LocationIngressSkill",
+      "description": "Sanitizes, type-casts, and validates boundaries for incoming client-side GPS coordinates.",
+      "inputs": {
+        "payload": {
+          "type": "object",
+          "required": [
+            "latitude",
+            "longitude"
+          ],
+          "properties": {
+            "latitude": {
+              "type": "string"
+            },
+            "longitude": {
+              "type": "string"
+            },
+            "radius_meters": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "outputs": {
+        "status": {
+          "type": "string"
+        },
+        "state": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "id": "GeoSpatialFetchSkill",
+      "class_path": "skills.geospatial_fetch.GeoSpatialFetchSkill",
+      "description": "Executes high-performance async Overpass QL vector queries against OpenStreetMap to collect real-world physical locations.",
+      "environment_variables": {
+        "OVERPASS_API_URL": "https://overpass-api.de/api/interpreter"
+      },
+      "inputs": {
+        "state_dict": {
+          "type": "object"
+        }
+      },
+      "outputs": {
+        "status": {
+          "type": "string"
+        },
+        "state": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "id": "AiItineraryGeneratorSkill",
+      "class_path": "skills.ai_itinerary.AiItineraryGeneratorSkill",
+      "description": "Invokes the structured LLM completion model under deterministic settings using real-world coordinates and POIs as unique contextual grounding tokens.",
+      "inputs": {
+        "state_dict": {
+          "type": "object"
+        }
+      },
+      "outputs": {
+        "status": {
+          "type": "string"
+        },
+        "state": {
+          "type": "object"
+        }
+      },
+      "llm_configuration": {
+        "model_family": "gemini-1.5-pro",
+        "temperature": 0.2,
+        "response_mime_type": "application/json"
+      }
+    }
+  ],
+  "orchestration_pipeline": {
+    "strategy": "sequential_chain",
+    "steps": [
+      {
+        "sequence": 1,
+        "skill_id": "LocationIngressSkill",
+        "on_failure": "terminate_with_error",
+        "input_mapping": {
+          "payload": "context.request.body"
+        }
+      },
+      {
+        "sequence": 2,
+        "skill_id": "GeoSpatialFetchSkill",
+        "on_failure": "fallback_or_retry",
+        "input_mapping": {
+          "state_dict": "steps.1.outputs.state"
+        }
+      },
+      {
+        "sequence": 3,
+        "skill_id": "AiItineraryGeneratorSkill",
+        "on_failure": "terminate_with_error",
+        "input_mapping": {
+          "state_dict": "steps.2.outputs.state"
+        }
+      }
+    ],
+    "final_output_mapping": "steps.3.outputs.state.generated_itinerary"
+  }
+}
